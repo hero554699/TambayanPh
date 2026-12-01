@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "526478186811",
+    "project_id": "tambayan-ph-f1241",
+    "storage_bucket": "tambayan-ph-f1241.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:526478186811:android:49ece25d88ec8bbb05ff1e",
+        "android_client_info": {
+          "package_name": "com.herocamillus.tambayan_ph"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOMqiNk3j4HXoZlJFUZfnaXkSM_GYo93c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,17 +1,18 @@
-# tambayan_ph
+# TambayanPH
 
-A new Flutter project.
+A community map for discovering and sharing hangout spots: cafes, study
+places, and hidden hideouts. Built as a capstone project.
 
-## Getting Started
+## Tech Stack
+- Flutter
+- Firebase (Auth, Firestore, Storage)
+- Riverpod
+- geolocator, maps_launcher, share_plus
 
-This project is a starting point for a Flutter application.
+## Status
+In development (Sprint 1).
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run locally
+1. Install Flutter and set up an Android device or emulator
+2. `flutter pub get`
+3. `flutter run`

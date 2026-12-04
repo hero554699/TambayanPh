@@ -12,7 +12,20 @@
           "package_name": "com.herocamillus.tambayan_ph"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "526478186811-jum88u38nbuo93qdf80ut2err6hc0446.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.herocamillus.tambayan_ph",
+            "certificate_hash": "b92a608ae4fd43e2e082121cf5f53e1f442cf318"
+          }
+        },
+        {
+          "client_id": "526478186811-v4armu4o72kaq49juugaaq4b0mjk4db1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAOMqiNk3j4HXoZlJFUZfnaXkSM_GYo93c"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "526478186811-v4armu4o72kaq49juugaaq4b0mjk4db1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -81,8 +81,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _credentialError = false;
       _emailValidationError = false;
       _passwordValidationError = false;
-      _emailValidationError = false;
-      _passwordValidationError = false;
     });
     try {
       await ref.read(authRepositoryProvider).signInWithGoogle();
@@ -91,7 +89,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         setState(() {
           _credentialError = false;
-          _error = authErrorMessage(error);
+          _error = isSignInCancelled(error) ? null : authErrorMessage(error);
         });
       }
     } finally {
@@ -104,6 +102,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       _error = null;
       _credentialError = false;
+      _emailValidationError = false;
+      _passwordValidationError = false;
     });
   }
 

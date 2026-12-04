@@ -6,6 +6,18 @@ bool isCredentialMismatch(Object error) {
   return code == 'wrong-password' || code == 'invalid-credential' || code == 'user-not-found';
 }
 
+bool isSignInCancelled(Object error) {
+  if (error is! FirebaseAuthException) return false;
+  final code = error.code.toLowerCase().replaceAll('_', '-');
+  return const {
+    'web-context-canceled',
+    'popup-closed-by-user',
+    'cancelled-popup-request',
+    'canceled',
+    'cancelled',
+  }.contains(code);
+}
+
 String authErrorMessage(Object error) {
   if (error is FirebaseAuthException) {
     final code = error.code.toLowerCase().replaceAll('_', '-');
@@ -27,6 +39,8 @@ String authErrorMessage(Object error) {
         return 'Email and password sign-in is disabled for this Firebase project. Enable it in Firebase Console under Authentication → Sign-in method.';
       case 'invalid-email':
         return 'Enter a valid email address.';
+      case 'invalid-credential-hash':
+        return 'Google sign-in is not configured for this Android build yet. Add its SHA-1 fingerprint in Firebase and replace google-services.json.';
     }
   }
   if (error is FirebaseException) {

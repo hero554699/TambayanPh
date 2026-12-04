@@ -22,6 +22,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _confirmPassword = TextEditingController();
   bool _loading = false;
   bool _googleLoading = false;
+  bool _accountCreated = false;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
   String? _error;
@@ -49,6 +50,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             password: _password.text,
             displayName: _name.text.trim(),
           );
+      if (!mounted) return;
+      setState(() => _accountCreated = true);
+      try {
+        await ref.read(authRepositoryProvider).sendEmailVerification();
+      } catch (error) {
+        if (mounted) setState(() => _error = authErrorMessage(error));
+        return;
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) setState(() => _error = authErrorMessage(error));
@@ -66,7 +75,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       await ref.read(authRepositoryProvider).signInWithGoogle();
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) setState(() => _error = authErrorMessage(error));
+      if (mounted) {
+        setState(() => _error = isSignInCancelled(error) ? null : authErrorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _googleLoading = false);
     }
@@ -158,7 +169,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 _RegisterError(message: _error!),
               ],
               const SizedBox(height: 18),
-              AuthSubmitButton(loading: _loading, label: 'Create account', onPressed: _busy ? null : _submit),
+              AuthSubmitButton(
+                loading: _loading,
+                label: _accountCreated ? 'Continue to verification' : 'Create account',
+                onPressed: _busy ? null : _accountCreated ? () => Navigator.of(context).pop() : _submit,
+              ),
               const SizedBox(height: 16),
               const _OrDivider(),
               const SizedBox(height: 16),

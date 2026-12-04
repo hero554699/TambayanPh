@@ -6,6 +6,9 @@ class AuthRepository {
   final FirebaseAuth _auth;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
+  Stream<User?> get userChanges => _auth.userChanges();
+
+  User? get currentUser => _auth.currentUser;
 
   Future<UserCredential> register({
     required String email,
@@ -19,6 +22,14 @@ class AuthRepository {
 
   Future<UserCredential> signIn(String email, String password) =>
       _auth.signInWithEmailAndPassword(email: email, password: password);
+
+  Future<void> sendEmailVerification() async {
+    await _auth.currentUser?.sendEmailVerification();
+  }
+
+  Future<void> reloadCurrentUser() async {
+    await _auth.currentUser?.reload();
+  }
 
   Future<UserCredential> signInWithGoogle() =>
       _auth.signInWithProvider(GoogleAuthProvider());

@@ -8,5 +8,5 @@ final authRepositoryProvider = Provider<AuthRepository>(
 );
 
 final authStateProvider = StreamProvider<User?>(
-  (ref) => ref.watch(authRepositoryProvider).authStateChanges,
+  (ref) => ref.watch(authRepositoryProvider).userChanges,
 );

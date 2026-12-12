@@ -12,8 +12,12 @@ class Spot {
     required this.ownerId,
     required this.status,
     required this.visibility,
+    this.tags = const [],
+    this.vibeStatus,
+    this.photoUrls = const [],
     this.latitude,
     this.longitude,
+    this.inviteToken,
   });
 
   final String id;
@@ -26,8 +30,31 @@ class Spot {
   final String ownerId;
   final String status;
   final String visibility;
+  final List<String> tags;
+  final String? vibeStatus;
+  final List<String> photoUrls;
   final double? latitude;
   final double? longitude;
+  final String? inviteToken;
+
+  Spot copyWith({String? id, String? inviteToken}) => Spot(
+    id: id ?? this.id,
+    name: name,
+    category: category,
+    description: description,
+    address: address,
+    hours: hours,
+    priceRange: priceRange,
+    ownerId: ownerId,
+    status: status,
+    visibility: visibility,
+    tags: tags,
+    vibeStatus: vibeStatus,
+    photoUrls: photoUrls,
+    latitude: latitude,
+    longitude: longitude,
+    inviteToken: inviteToken ?? this.inviteToken,
+  );
 
   factory Spot.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
@@ -42,8 +69,16 @@ class Spot {
       ownerId: data['ownerId'] as String? ?? '',
       status: data['status'] as String? ?? 'active',
       visibility: data['visibility'] as String? ?? 'public',
+      tags: (data['tags'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
+      vibeStatus: data['vibeStatus'] as String?,
+      photoUrls: (data['photoUrls'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
       latitude: (data['lat'] as num?)?.toDouble(),
       longitude: (data['lng'] as num?)?.toDouble(),
+      inviteToken: data['inviteToken'] as String?,
     );
   }
 
@@ -57,7 +92,11 @@ class Spot {
     'ownerId': ownerId,
     'status': status,
     'visibility': visibility,
+    'tags': tags,
+    if (vibeStatus != null) 'vibeStatus': vibeStatus,
+    'photoUrls': photoUrls,
     'lat': latitude,
     'lng': longitude,
+    'inviteToken': inviteToken,
   };
 }

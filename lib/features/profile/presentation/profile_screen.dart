@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/application/auth_providers.dart';
 import '../../spots/presentation/spots_list_screen.dart';
+import '../../spots/presentation/join_hideout_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -59,6 +60,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                         icon: const Icon(Icons.archive_outlined),
                         label: const Text('Archived spots'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const JoinHideoutScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.lock_open_outlined),
+                        label: const Text('Join a hideout'),
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 12),

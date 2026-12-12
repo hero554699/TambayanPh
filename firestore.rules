@@ -2,10 +2,35 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /spots/{spotId} {
+      function validSpotPhotos() {
+        return !('photoUrls' in request.resource.data)
+            || (request.resource.data.photoUrls is list
+            && request.resource.data.photoUrls.size() <= 1
+            && (request.resource.data.photoUrls.size() == 0
+                || (request.resource.data.photoUrls[0] is string
+                    && request.resource.data.photoUrls[0].size() <= 2048
+                    && request.resource.data.photoUrls[0].matches('https://res\\.cloudinary\\.com/.*'))));
+      }
+
+      function isSpotMember() {
+        return request.auth != null
+            && exists(/databases/$(database)/documents/spots/$(spotId)/members/$(request.auth.uid));
+      }
+
+      function validVisibility() {
+        return request.resource.data.visibility == 'public'
+            || (request.resource.data.visibility == 'secret'
+                && request.resource.data.inviteToken is string
+                && request.resource.data.inviteToken.size() == 43);
+      }
+
       allow read: if request.auth != null
                   && ((resource.data.visibility == 'public'
                        && resource.data.status == 'active')
-                      || resource.data.ownerId == request.auth.uid);
+                      || resource.data.ownerId == request.auth.uid
+                      || (resource.data.visibility == 'secret'
+                          && resource.data.status == 'active'
+                          && isSpotMember()));
       allow create: if request.auth != null
                     && request.resource.data.ownerId == request.auth.uid
                     && request.resource.data.name is string
@@ -15,12 +40,103 @@ service cloud.firestore {
                     && request.resource.data.hours is string
                     && request.resource.data.hours.size() > 0
                     && request.resource.data.status == 'active'
-                    && request.resource.data.visibility == 'public';
+                    && validVisibility()
+                    && validSpotPhotos();
       allow update: if request.auth != null
                     && resource.data.ownerId == request.auth.uid
-                    && request.resource.data.ownerId == resource.data.ownerId;
+                    && request.resource.data.ownerId == resource.data.ownerId
+                    && validVisibility()
+                    && validSpotPhotos();
       allow delete: if request.auth != null
                     && resource.data.ownerId == request.auth.uid;
+
+      match /invites/{token} {
+        allow get: if request.auth != null
+                   && resource.data.spotId == spotId
+                   && resource.data.token == token
+                   && get(/databases/$(database)/documents/spots/$(spotId)).data.visibility == 'secret'
+                   && get(/databases/$(database)/documents/spots/$(spotId)).data.status == 'active'
+                   && get(/databases/$(database)/documents/spots/$(spotId)).data.inviteToken == token;
+        allow list: if request.auth != null
+                    && get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid;
+        allow create, update: if request.auth != null
+                              && get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid
+                              && request.resource.data.spotId == spotId
+                              && request.resource.data.token == token;
+        allow delete: if request.auth != null
+                      && get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid;
+      }
+
+      match /members/{memberId} {
+        allow create: if request.auth != null
+                      && memberId == request.auth.uid
+                      && request.resource.data.keys().hasOnly(['userId', 'inviteToken', 'joinedAt'])
+                      && request.resource.data.userId == request.auth.uid
+                      && request.resource.data.inviteToken is string
+                      && get(/databases/$(database)/documents/spots/$(spotId)).data.inviteToken == request.resource.data.inviteToken
+                      && exists(/databases/$(database)/documents/spots/$(spotId)/invites/$(request.resource.data.inviteToken))
+                      && get(/databases/$(database)/documents/spots/$(spotId)).data.visibility == 'secret'
+                      && get(/databases/$(database)/documents/spots/$(spotId)).data.status == 'active';
+        allow get: if request.auth != null
+                   && (memberId == request.auth.uid
+                       || get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid);
+        allow list: if request.auth != null
+                    && get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if request.auth != null
+                      && (memberId == request.auth.uid
+                          || get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid);
+      }
+
+      match /reviews/{reviewId} {
+        function canReadSpotReviews() {
+          let spot = get(/databases/$(database)/documents/spots/$(spotId)).data;
+          return request.auth != null
+              && ((spot.visibility == 'public' && spot.status == 'active')
+                  || spot.ownerId == request.auth.uid
+                  || (spot.visibility == 'secret'
+                      && spot.status == 'active'
+                      && exists(/databases/$(database)/documents/spots/$(spotId)/members/$(request.auth.uid))));
+        }
+
+        function validReview() {
+          return request.resource.data.keys().hasOnly([
+                    'userId', 'userName', 'rating', 'comment', 'photoUrl',
+                    'createdAt', 'updatedAt'
+                  ])
+              && request.resource.data.keys().hasAll([
+                    'userId', 'userName', 'rating', 'comment', 'photoUrl',
+                    'createdAt', 'updatedAt'
+                  ])
+              && request.resource.data.userId == request.auth.uid
+              && request.resource.data.userName is string
+              && request.resource.data.userName.size() > 0
+              && request.resource.data.userName.size() <= 60
+              && request.resource.data.rating is int
+              && request.resource.data.rating >= 1
+              && request.resource.data.rating <= 5
+              && request.resource.data.comment is string
+              && request.resource.data.comment.size() <= 300
+              && (request.resource.data.photoUrl == null
+                  || (request.resource.data.photoUrl is string
+                      && request.resource.data.photoUrl.size() <= 2048
+                      && request.resource.data.photoUrl.matches('https://res\\.cloudinary\\.com/.*')));
+        }
+
+        allow read: if canReadSpotReviews();
+        allow create: if canReadSpotReviews()
+                      && reviewId == request.auth.uid
+                      && validReview();
+        allow update: if canReadSpotReviews()
+                      && reviewId == request.auth.uid
+                      && resource.data.userId == request.auth.uid
+                      && validReview()
+                      && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if canReadSpotReviews()
+                      && ((reviewId == request.auth.uid
+                           && resource.data.userId == request.auth.uid)
+                          || get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid);
+      }
     }
 
     match /users/{uid} {

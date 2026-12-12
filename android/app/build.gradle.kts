@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.herocamillus.tambayan_ph"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

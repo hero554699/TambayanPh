@@ -8,11 +8,14 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../spots/domain/spot.dart';
 import '../../spots/presentation/spot_detail_screen.dart';
 import '../../spots/presentation/spot_form_screen.dart';
 import '../../spots/providers/spot_providers.dart';
+import '../../profile/providers/settings_providers.dart';
+import '../../vibe/presentation/vibe_check_sheet.dart';
 import '../data/osm_place_search.dart';
 import 'map_filters_screen.dart';
 import 'map_location_permission_screen.dart';
@@ -43,7 +46,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _mapReady = false;
   LatLng? _pendingMapCenter;
   double _pendingMapZoom = 14.5;
-  final bool _nightMode = DateTime.now().hour >= 18 || DateTime.now().hour < 5;
 
   @override
   void initState() {
@@ -123,7 +125,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       );
       if (mounted) _setLocation(LatLng(current.latitude, current.longitude));
     } catch (error) {
-      if (mounted) _message(error.toString().replaceFirst('Bad state: ', ''));
+      // freebuff fixed this
+      if (mounted)
+        _message(
+          friendlyErrorMessage(
+            error,
+            fallback: 'Could not get your location. Please try again.',
+          ),
+        );
     }
   }
 
@@ -149,7 +158,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         return false;
       if (!spot.tags.toSet().containsAll(filters.tags)) return false;
       if (filters.vibes.isNotEmpty &&
-          !filters.vibes.contains((spot.vibeStatus ?? '').toLowerCase()))
+          !filters.vibes.contains((spot.activeVibeStatus ?? '').toLowerCase()))
         return false;
       if (filters.under150Only &&
           spot.priceRange != 'Free' &&
@@ -332,7 +341,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final spotsAsync = ref.watch(publicSpotsProvider);
-    final night = _nightMode;
+    final themePreference =
+        ref.watch(nightThemePreferenceProvider).value ?? 'Auto';
+    final hour = DateTime.now().hour;
+    final night =
+        themePreference == 'On' ||
+        (themePreference == 'Auto' && (hour >= 18 || hour < 5));
     return spotsAsync.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -477,9 +491,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         ),
       MarkerLayer(
         markers: [
-          for (final spot in spots.where(
-            (s) => s.latitude != null && s.longitude != null,
-          ))
+          for (final spot in _spotsWithPendingSelection(
+            spots,
+          ).where((s) => s.latitude != null && s.longitude != null))
             Marker(
               point: LatLng(spot.latitude!, spot.longitude!),
               width: 92,
@@ -505,6 +519,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       ),
     ],
   );
+
+  List<Spot> _spotsWithPendingSelection(List<Spot> spots) {
+    final selected = _selected;
+    if (selected == null ||
+        selected.visibility != 'public' ||
+        spots.any((spot) => spot.id == selected.id)) {
+      return spots;
+    }
+    return [...spots, selected];
+  }
 
   Widget _darkTile(BuildContext context, Widget tileWidget, TileImage tile) =>
       ColorFiltered(
@@ -957,10 +981,10 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
             ],
           ),
-          if ((spot.vibeStatus ?? '').isNotEmpty)
+          if ((spot.activeVibeStatus ?? '').isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
-              child: _vibeBadge(spot.vibeStatus!),
+              child: _vibeBadge(spot.activeVibeStatus!),
             ),
           if (spot.hours.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -1040,8 +1064,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             width: double.infinity,
             height: 46,
             child: FilledButton.icon(
-              onPressed: () =>
-                  _message('Vibe check is coming in a future update.'),
+              onPressed: () => showVibeCheck(context, spot),
               icon: const Icon(Icons.chat_bubble_outline),
               label: const Text('Vibe check'),
               style: FilledButton.styleFrom(
@@ -1076,9 +1099,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       origin,
       LatLng(spot.latitude!, spot.longitude!),
     );
-    return meters < 1000
-        ? '${meters.round()} m away'
-        : '${(meters / 1000).toStringAsFixed(1)} km away';
+    // freebuff fixed this
+    return '${formatDistance(meters)} away';
   }
 
   Widget _nightTip() => Container(
@@ -1098,9 +1120,27 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   );
 
   Future<void> _addSpot() async {
-    final saved = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => const SpotFormScreen()));
-    if (saved == true && mounted) ref.invalidate(publicSpotsProvider);
+    final created = await Navigator.of(context)
+        .push<Spot>(MaterialPageRoute(builder: (_) => const SpotFormScreen()));
+    if (created == null || !mounted) return;
+    ref.invalidate(publicSpotsProvider);
+    if (created.visibility != 'public') {
+      _message('Hideout saved. You can find it in the Hideouts tab.');
+      return;
+    }
+    final wasListMode = _listMode;
+    setState(() {
+      _filters = const MapFilterOptions();
+      _search.clear();
+      _searchedPlace = null;
+      _placeResults = const [];
+      _listMode = false;
+      if (wasListMode) _mapReady = false;
+      _selected = created;
+    });
+    if (created.latitude != null && created.longitude != null) {
+      _moveMap(LatLng(created.latitude!, created.longitude!), 16);
+    }
   }
 }
 
@@ -1216,7 +1256,7 @@ class _ExploreList extends StatelessWidget {
         Text('Chill right now', style: _heading(night)),
         const SizedBox(height: 10),
         SizedBox(
-          height: 176,
+          height: 190,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: spots.length.clamp(0, 8),
@@ -1287,9 +1327,24 @@ class _SpotPhotoCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (spot.visibility == 'public')
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 2, 8, 0),
+                child: Text(
+                  'by ${spot.ownerName?.trim().isNotEmpty == true ? spot.ownerName : 'spot owner'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: night ? Colors.white54 : AppColors.mapSubtext,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 1, 8, 6),
-              child: _vibeBadge(spot.vibeStatus ?? 'Chill'),
+              child: spot.activeVibeStatus == null
+                  ? const SizedBox.shrink()
+                  : _vibeBadge(spot.activeVibeStatus!),
             ),
           ],
         ),
@@ -1326,37 +1381,54 @@ class _NearbySpot extends StatelessWidget {
         color: night ? Colors.white : AppColors.mapText,
       ),
     ),
-    subtitle: Text(
-      spot.address.isEmpty
-          ? _categoryLabel(spot.category)
-          : '${_categoryLabel(spot.category)} · ${spot.address}',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: night ? Colors.white60 : AppColors.mapSubtext,
-        fontSize: 11,
-      ),
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          spot.address.isEmpty
+              ? _categoryLabel(spot.category)
+              : '${_categoryLabel(spot.category)} · ${spot.address}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: night ? Colors.white60 : AppColors.mapSubtext,
+            fontSize: 11,
+          ),
+        ),
+        if (spot.visibility == 'public')
+          Text(
+            'Posted by ${spot.ownerName?.trim().isNotEmpty == true ? spot.ownerName : 'spot owner'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: night ? Colors.white54 : AppColors.mapSubtext,
+              fontSize: 10,
+            ),
+          ),
+      ],
     ),
     trailing: const Icon(Icons.chevron_right),
   );
 }
 
 Widget _spotImage(Spot spot, BoxFit fit) {
-  final index = switch (spot.category) {
-    'Study Hub' => 2,
-    'Food' => 4,
-    'Park' => 8,
-    _ => 1,
-  };
-  return Image.asset(
-    'assets/images/map/spot_photo_${index.toString().padLeft(2, '0')}.${index == 1 || index == 4 || index == 6 || index == 7 || index == 8 ? 'jpeg' : 'png'}',
+  if (spot.photoUrls.isEmpty) return _spotPhotoPlaceholder(spot);
+  return Image.network(
+    spot.photoUrls.first,
     fit: fit,
-    errorBuilder: (_, __, ___) => Container(
-      color: AppColors.mapPrimaryTint,
-      child: Icon(_categoryIcon(spot.category), color: AppColors.mapPrimary),
-    ),
+    errorBuilder: (_, __, ___) => _spotPhotoPlaceholder(spot),
   );
 }
+
+Widget _spotPhotoPlaceholder(Spot spot) => Container(
+  color: AppColors.mapPrimaryTint,
+  alignment: Alignment.center,
+  child: Icon(
+    _categoryIcon(spot.category),
+    color: AppColors.mapPrimary,
+    size: 30,
+  ),
+);
 
 String _categoryLabel(String category) => switch (category) {
   'Cafe' || 'Food' => 'Kanto Eats',

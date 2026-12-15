@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/spot.dart';
 import '../providers/spot_providers.dart';
@@ -36,7 +37,9 @@ class _SpotsListScreenState extends ConsumerState<SpotsListScreen> {
         );
       }
     } catch (error) {
-      if (mounted) _message('Could not update spot: $error');
+      // freebuff fixed this
+      if (mounted)
+        _message('Could not update spot. ${friendlyErrorMessage(error)}');
     } finally {
       if (mounted) setState(() => _busyIds.remove(spot.id));
     }
@@ -116,7 +119,9 @@ class _SpotsListScreenState extends ConsumerState<SpotsListScreen> {
       ref.invalidate(publicSpotsProvider);
       if (mounted) _message('Spot deleted forever.');
     } catch (error) {
-      if (mounted) _message('Could not delete spot: $error');
+      // freebuff fixed this
+      if (mounted)
+        _message('Could not delete spot. ${friendlyErrorMessage(error)}');
     } finally {
       if (mounted) setState(() => _busyIds.remove(spot.id));
     }

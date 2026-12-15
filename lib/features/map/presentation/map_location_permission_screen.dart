@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 
 class MapLocationPermissionScreen extends StatefulWidget {
@@ -65,8 +66,9 @@ class _MapLocationPermissionScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            // freebuff fixed this
             content: Text(
-              'Could not get your location: ${error.toString().replaceFirst('Bad state: ', '')}',
+              'Could not get your location. ${friendlyErrorMessage(error, fallback: 'Please try again.')}',
             ),
           ),
         );

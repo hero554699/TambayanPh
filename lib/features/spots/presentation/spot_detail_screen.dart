@@ -6,10 +6,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../reports/presentation/report_spot_sheet.dart';
 import '../../reviews/domain/spot_review.dart';
 import '../../reviews/presentation/review_form_screen.dart';
 import '../../reviews/providers/review_providers.dart';
+import '../../vibe/presentation/vibe_check_sheet.dart';
 import '../domain/spot.dart';
 import '../providers/spot_providers.dart';
 import 'spot_form_screen.dart';
@@ -152,11 +155,10 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
         _message(status == 'archived' ? 'Spot archived.' : 'Spot restored.');
         Navigator.of(context).pop();
       }
-    } on FirebaseException catch (error) {
-      if (mounted)
-        _message('Could not update spot: ${error.message ?? error.code}');
     } catch (error) {
-      if (mounted) _message('Could not update spot: $error');
+      // freebuff fixed this
+      if (mounted)
+        _message('Could not update spot. ${friendlyErrorMessage(error)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -192,11 +194,10 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
         _message('Spot deleted.');
         Navigator.of(context).pop();
       }
-    } on FirebaseException catch (error) {
-      if (mounted)
-        _message('Could not delete spot: ${error.message ?? error.code}');
     } catch (error) {
-      if (mounted) _message('Could not delete spot: $error');
+      // freebuff fixed this
+      if (mounted)
+        _message('Could not delete spot. ${friendlyErrorMessage(error)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -291,6 +292,19 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
     if (mounted) ref.invalidate(spotReviewsProvider(widget.spot.id));
   }
 
+  Future<void> _reportSpot() async {
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.mapBackground,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ReportSpotSheet(spot: widget.spot),
+    );
+    if (submitted == true && mounted) {
+      await showReportSentSheet(context, widget.spot.name);
+    }
+  }
+
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
@@ -303,10 +317,8 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
       _origin!,
       LatLng(spot.latitude!, spot.longitude!),
     );
-    final walkingMinutes = (meters / 80).ceil();
-    return meters < 1000
-        ? '${meters.round()} m away · $walkingMinutes min walk'
-        : '${(meters / 1000).toStringAsFixed(1)} km away · $walkingMinutes min walk';
+    // freebuff fixed this
+    return formatDistanceAndWalk(meters);
   }
 
   bool _isOpen(String hours) {
@@ -365,8 +377,8 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
                               ),
                             ),
                           ),
-                          if ((spot.vibeStatus ?? '').isNotEmpty)
-                            _VibeBadge(spot.vibeStatus!),
+                          if ((spot.activeVibeStatus ?? '').isNotEmpty)
+                            _VibeBadge(spot.activeVibeStatus!),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -377,6 +389,16 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
                           fontSize: 13,
                         ),
                       ),
+                      if (spot.visibility == 'public') ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Posted by ${spot.ownerName?.trim().isNotEmpty == true ? spot.ownerName : 'spot owner'}',
+                          style: const TextStyle(
+                            color: AppColors.mapSubtext,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       SizedBox(
                         height: 48,
@@ -396,9 +418,7 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
                       SizedBox(
                         height: 46,
                         child: FilledButton.icon(
-                          onPressed: () => _message(
-                            'Vibe check is coming in a future update.',
-                          ),
+                          onPressed: () => showVibeCheck(context, spot),
                           icon: const Icon(Icons.chat_bubble_outline, size: 19),
                           label: const Text('Vibe check'),
                           style: FilledButton.styleFrom(
@@ -555,41 +575,52 @@ class _SpotDetailScreenState extends ConsumerState<SpotDetailScreen> {
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
-            if (isOwner)
-              Positioned(
-                top: MediaQuery.paddingOf(context).top + 30,
-                right: 20,
-                child: PopupMenuButton<String>(
-                  onSelected: (value) => switch (value) {
-                    'edit' => _edit(),
-                    'archive' => _confirmArchive(),
-                    'restore' => _status('active'),
-                    _ => _delete(),
-                  },
-                  itemBuilder: (_) => [
-                    if (!widget.archived)
-                      const PopupMenuItem(
-                        value: 'edit',
-                        child: Text('Edit spot'),
-                      ),
-                    if (!widget.archived)
-                      const PopupMenuItem(
-                        value: 'archive',
-                        child: Text('Archive spot'),
-                      ),
-                    if (widget.archived)
-                      const PopupMenuItem(
-                        value: 'restore',
-                        child: Text('Restore spot'),
-                      ),
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 30,
+              right: 20,
+              child: PopupMenuButton<String>(
+                onSelected: (value) => switch (value) {
+                  'edit' => _edit(),
+                  'copyInvite' => _copyInvite(),
+                  'archive' => _confirmArchive(),
+                  'restore' => _status('active'),
+                  'report' => _reportSpot(),
+                  _ => _delete(),
+                },
+                itemBuilder: (_) => [
+                  if (isOwner && spot.visibility == 'secret' && !widget.archived)
+                    const PopupMenuItem(
+                      value: 'copyInvite',
+                      child: Text('Copy invite link'),
+                    ),
+                  if (isOwner && !widget.archived)
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Edit spot'),
+                    ),
+                  if (isOwner && !widget.archived)
+                    const PopupMenuItem(
+                      value: 'archive',
+                      child: Text('Archive spot'),
+                    ),
+                  if (isOwner && widget.archived)
+                    const PopupMenuItem(
+                      value: 'restore',
+                      child: Text('Restore spot'),
+                    ),
+                  if (isOwner)
                     const PopupMenuItem(
                       value: 'delete',
                       child: Text('Delete forever'),
                     ),
-                  ],
-                  child: const _HeaderButton(icon: Icons.more_horiz),
-                ),
+                  const PopupMenuItem(
+                    value: 'report',
+                    child: Text('Report spot'),
+                  ),
+                ],
+                child: const _HeaderButton(icon: Icons.more_horiz),
               ),
+            ),
           ],
         ),
       ),

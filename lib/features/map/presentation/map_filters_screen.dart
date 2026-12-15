@@ -74,6 +74,18 @@ class _MapFiltersScreenState extends State<MapFiltersScreen> {
 
   void _reset() => setState(() => _filters = const MapFilterOptions());
 
+  Widget _categoryChip(String category) => _FilterChip(
+    label: category,
+    selected: _filters.categories.contains(category),
+    onTap: () => setState(
+      () => _toggle(
+        _filters.categories,
+        category,
+        (value) => _filters = _filters.copyWith(categories: value),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final count = widget.countMatching(_filters);
@@ -138,6 +150,9 @@ class _MapFiltersScreenState extends State<MapFiltersScreen> {
                           ),
                         ),
                       ),
+                      _categoryChip('Park'),
+                      _categoryChip('Cafe'),
+                      _categoryChip('Other'),
                       _FilterChip(
                         label: 'Live music',
                         selected: _filters.tags.contains('Live music'),
@@ -185,6 +200,8 @@ class _MapFiltersScreenState extends State<MapFiltersScreen> {
                         'Has outlets',
                         'Fast Wi-Fi',
                         'Pet-friendly',
+                        'Chill & quiet',
+                        'Other',
                       ])
                         _FilterChip(
                           label: tag,

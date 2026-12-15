@@ -10,10 +10,12 @@ class Spot {
     required this.hours,
     required this.priceRange,
     required this.ownerId,
+    this.ownerName,
     required this.status,
     required this.visibility,
     this.tags = const [],
     this.vibeStatus,
+    this.vibeUpdatedAt,
     this.photoUrls = const [],
     this.latitude,
     this.longitude,
@@ -28,10 +30,22 @@ class Spot {
   final String hours;
   final String priceRange;
   final String ownerId;
+  final String? ownerName;
   final String status;
   final String visibility;
   final List<String> tags;
   final String? vibeStatus;
+  final DateTime? vibeUpdatedAt;
+  String? get activeVibeStatus {
+    final updated = vibeUpdatedAt;
+    if (vibeStatus == null ||
+        updated == null ||
+        DateTime.now().difference(updated) > const Duration(minutes: 45)) {
+      return null;
+    }
+    return vibeStatus;
+  }
+
   final List<String> photoUrls;
   final double? latitude;
   final double? longitude;
@@ -46,10 +60,12 @@ class Spot {
     hours: hours,
     priceRange: priceRange,
     ownerId: ownerId,
+    ownerName: ownerName,
     status: status,
     visibility: visibility,
     tags: tags,
     vibeStatus: vibeStatus,
+    vibeUpdatedAt: vibeUpdatedAt,
     photoUrls: photoUrls,
     latitude: latitude,
     longitude: longitude,
@@ -67,12 +83,16 @@ class Spot {
       hours: data['hours'] as String? ?? 'Hours not set',
       priceRange: data['priceRange'] as String? ?? 'Unspecified',
       ownerId: data['ownerId'] as String? ?? '',
+      ownerName: data['ownerName'] as String?,
       status: data['status'] as String? ?? 'active',
       visibility: data['visibility'] as String? ?? 'public',
       tags: (data['tags'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toList(),
       vibeStatus: data['vibeStatus'] as String?,
+      vibeUpdatedAt: data['vibeUpdatedAt'] is Timestamp
+          ? (data['vibeUpdatedAt'] as Timestamp).toDate()
+          : null,
       photoUrls: (data['photoUrls'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toList(),
@@ -90,10 +110,13 @@ class Spot {
     'hours': hours,
     'priceRange': priceRange,
     'ownerId': ownerId,
+    if (ownerName != null) 'ownerName': ownerName,
     'status': status,
     'visibility': visibility,
     'tags': tags,
     if (vibeStatus != null) 'vibeStatus': vibeStatus,
+    if (vibeUpdatedAt != null)
+      'vibeUpdatedAt': Timestamp.fromDate(vibeUpdatedAt!),
     'photoUrls': photoUrls,
     'lat': latitude,
     'lng': longitude,

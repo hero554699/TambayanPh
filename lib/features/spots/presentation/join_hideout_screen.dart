@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/spot_providers.dart';
 import 'spot_detail_screen.dart';
@@ -16,6 +17,7 @@ class JoinHideoutScreen extends ConsumerStatefulWidget {
 class _JoinHideoutScreenState extends ConsumerState<JoinHideoutScreen> {
   final _link = TextEditingController();
   bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -39,35 +41,45 @@ class _JoinHideoutScreenState extends ConsumerState<JoinHideoutScreen> {
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (data?.text != null && mounted)
-      setState(() => _link.text = data!.text!.trim());
+      setState(() {
+        _link.text = data!.text!.trim();
+        // freebuff fixed this
+        _error = null;
+      });
   }
 
   Future<void> _join() async {
     final invite = _parseInvite(_link.text);
     if (invite == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Paste a valid Tambayan hideout invite link.'),
-        ),
+      setState(
+        () => _error =
+            'This invite link is invalid. Ask the owner for a new one.',
       );
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final spot = await ref
           .read(spotRepositoryProvider)
           .acceptInvite(spotId: invite.$1, token: invite.$2);
-      ref.invalidate(publicSpotsProvider);
+      ref.invalidate(joinedHideoutsProvider);
+      ref.invalidate(ownedHideoutsProvider);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => SpotDetailScreen(spot: spot)),
       );
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not join hideout: $error')),
+      if (mounted)
+        setState(
+          // freebuff fixed this
+          () => _error = friendlyErrorMessage(
+            error,
+            fallback: 'This invite link is invalid or expired. Ask the owner to share a fresh link.',
+          ),
         );
-      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -108,8 +120,13 @@ class _JoinHideoutScreenState extends ConsumerState<JoinHideoutScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _link,
-          minLines: 2,
-          maxLines: 3,
+          maxLines: 1,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.done,
+          // freebuff fixed this
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
           decoration: const InputDecoration(
             hintText: 'Paste your hideout link',
           ),
@@ -123,6 +140,28 @@ class _JoinHideoutScreenState extends ConsumerState<JoinHideoutScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        if (_error != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.authErrorBackground,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline, color: AppColors.authError),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: AppColors.authErrorText),
+                  ),
+                ),
+              ],
+            ),
+          ),
         SizedBox(
           height: 52,
           child: FilledButton.icon(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../application/auth_providers.dart';
 import '../../profile/presentation/main_shell.dart';
 import 'email_verification_screen.dart';
@@ -22,7 +23,12 @@ class AuthGate extends ConsumerWidget {
       },
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, _) => Scaffold(
-        body: Center(child: Text('Unable to check sign-in status: $error')),
+        // freebuff fixed this
+        body: Center(
+          child: Text(
+            'Unable to check sign-in status. ${friendlyErrorMessage(error)}',
+          ),
+        ),
       ),
     );
   }

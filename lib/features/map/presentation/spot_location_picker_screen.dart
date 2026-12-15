@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/osm_place_search.dart';
 
@@ -119,7 +120,14 @@ class _SpotLocationPickerScreenState extends State<SpotLocationPickerScreen> {
       });
       _moveTo(point, 17);
     } catch (error) {
-      if (mounted) _message(error.toString().replaceFirst('Bad state: ', ''));
+      // freebuff fixed this
+      if (mounted)
+        _message(
+          friendlyErrorMessage(
+            error,
+            fallback: 'Could not get your location. Please try again.',
+          ),
+        );
     }
   }
 

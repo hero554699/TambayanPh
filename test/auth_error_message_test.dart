@@ -31,13 +31,15 @@ void main() {
     });
 
     test('falls back for unmapped FirebaseAuth codes', () {
+      // freebuff fixed this
       expect(authErrorMessage(authError('some-new-code')),
-          'Firebase error (some-new-code): raw some-new-code');
+          'Something went wrong. Please try again.');
     });
 
     test('falls back for non-Firebase errors', () {
+      // freebuff fixed this
       final message = authErrorMessage(StateError('boom'));
-      expect(message, startsWith('Something went wrong (StateError).'));
+      expect(message, 'Something went wrong. Please try again.');
     });
   });
 

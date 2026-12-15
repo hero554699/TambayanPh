@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/spot.dart';
 import '../providers/spot_providers.dart';
@@ -23,11 +23,18 @@ const _spotTags = [
   'Open 24/7',
   'Pet-friendly',
   'Under ₱150',
+  'Chill & quiet',
+  'Other',
 ];
 
 class SpotFormScreen extends ConsumerStatefulWidget {
-  const SpotFormScreen({super.key, this.spot});
+  const SpotFormScreen({
+    super.key,
+    this.spot,
+    this.initialVisibility = 'public',
+  });
   final Spot? spot;
+  final String initialVisibility;
 
   @override
   ConsumerState<SpotFormScreen> createState() => _SpotFormScreenState();
@@ -63,7 +70,7 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
     _description = TextEditingController(text: spot?.description);
     _address = TextEditingController(text: spot?.address);
     _restoreHours(spot?.hours);
-    _visibility = spot?.visibility ?? 'public';
+    _visibility = spot?.visibility ?? widget.initialVisibility;
     _inviteToken = spot?.inviteToken;
     _category = _categories.contains(spot?.category) ? spot?.category : null;
     _latitude = spot?.latitude;
@@ -72,6 +79,11 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
         ? spot!.priceRange
         : _prices.first;
     _tags.addAll(spot?.tags ?? const []);
+    final hadChill = _tags.remove('Chill');
+    final hadQuiet = _tags.remove('Quiet');
+    if (hadChill || hadQuiet) {
+      _tags.add('Chill & quiet');
+    }
     if (spot?.hours.toLowerCase().contains('24 hour') == true ||
         spot?.hours.toLowerCase().contains('24/7') == true) {
       _tags.add('Open 24/7');
@@ -189,7 +201,12 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not choose a map location: $error')),
+          SnackBar(
+            // freebuff fixed this
+            content: Text(
+              'Could not choose a map location. ${friendlyErrorMessage(error)}',
+            ),
+          ),
         );
       }
     } finally {
@@ -213,7 +230,12 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not select a photo: $error')),
+          SnackBar(
+            // freebuff fixed this
+            content: Text(
+              'Could not select a photo. ${friendlyErrorMessage(error)}',
+            ),
+          ),
         );
       }
     }
@@ -250,11 +272,16 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
 
   String? get _selectedCategoryChoice {
     if (_category == 'Study Hub') return 'Study Hub';
-    if (_category == 'Cafe' || _category == 'Food') return 'Kanto Eats';
+    if (_category == 'Food') return 'Kanto Eats';
+    if (_category == 'Cafe') return 'Cafe';
     if (_category == 'Other' && _tags.contains('Live music')) {
       return 'Live music';
     }
-    if (_category == 'Park') return 'Scenic view';
+    if (_category == 'Other') return 'Other';
+    if (_category == 'Park' && _tags.contains('Scenic views')) {
+      return 'Scenic view';
+    }
+    if (_category == 'Park') return 'Park';
     return null;
   }
 
@@ -267,6 +294,9 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
           _category = 'Study Hub';
           break;
         case 'Kanto Eats':
+          _category = 'Food';
+          break;
+        case 'Cafe':
           _category = 'Cafe';
           break;
         case 'Live music':
@@ -276,6 +306,12 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
         case 'Scenic view':
           _category = 'Park';
           _tags.add('Scenic views');
+          break;
+        case 'Park':
+          _category = 'Park';
+          break;
+        case 'Other':
+          _category = 'Other';
           break;
       }
     });
@@ -339,8 +375,12 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
           );
           photoUrls = [photoUrl];
         } catch (error) {
+          // freebuff fixed this
           final saveWithoutPhoto = await _confirmSaveWithoutPhoto(
-            error.toString(),
+            friendlyErrorMessage(
+              error,
+              fallback: 'The photo could not be uploaded. Please try again.',
+            ),
           );
           if (!saveWithoutPhoto) return;
         }
@@ -380,20 +420,16 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: const Text('Spot updated.')));
       Navigator.of(context).pop(true);
-    } on FirebaseException catch (error) {
+    } catch (error) {
+      // freebuff fixed this
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Could not save spot: ${error.message ?? error.code}',
+              'Could not save spot. ${friendlyErrorMessage(error, fallback: 'Please try again.')}',
             ),
           ),
         );
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not save spot: $error')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -434,6 +470,9 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
       ('Kanto Eats', 'Cafe'),
       ('Live music', 'Other'),
       ('Scenic view', 'Park'),
+      ('Cafe', 'Cafe'),
+      ('Park', 'Park'),
+      ('Other', 'Other'),
     ];
     final hasSpotPhoto =
         _photo != null ||
@@ -534,6 +573,8 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
                     TextFormField(
                       controller: _name,
                       maxLength: 40,
+                      // freebuff fixed this
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
                         hintText: 'e.g. Kape sa Kanto',
@@ -554,6 +595,8 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
                     ),
                     FormField<String>(
                       initialValue: _category,
+                      // freebuff fixed this
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       validator: (value) =>
                           value == null ? 'Choose a category.' : null,
                       builder: (field) => Column(
@@ -561,35 +604,57 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
                         children: [
                           const _FieldHeading('Category · choose one'),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 7,
-                            children: categories.map((choice) {
-                              final selected =
-                                  _selectedCategoryChoice == choice.$1;
-                              return ChoiceChip(
-                                label: Text(choice.$1),
-                                selected: selected,
-                                onSelected: _saving
-                                    ? null
-                                    : (_) => _selectCategory(choice.$1, field),
-                                showCheckmark: false,
-                                backgroundColor: AppColors.mapCard,
-                                selectedColor: AppColors.mapSecondaryTint,
-                                side: BorderSide(
-                                  color: selected
-                                      ? AppColors.mapPrimary
-                                      : AppColors.mapPrimaryTint,
-                                ),
-                                labelStyle: TextStyle(
-                                  color: selected
-                                      ? AppColors.mapPrimary
-                                      : AppColors.mapText,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final chipWidth = (constraints.maxWidth - 16) / 3;
+                              return Wrap(
+                                alignment: WrapAlignment.start,
+                                spacing: 8,
+                                runSpacing: 7,
+                                children: categories.map((choice) {
+                                  final selected =
+                                      _selectedCategoryChoice == choice.$1;
+                                  return SizedBox(
+                                    width: chipWidth,
+                                    height: 40,
+                                    child: ChoiceChip(
+                                      label: SizedBox(
+                                        width: chipWidth - 20,
+                                        child: Text(
+                                          choice.$1,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                      selected: selected,
+                                      onSelected: _saving
+                                          ? null
+                                          : (_) => _selectCategory(
+                                              choice.$1,
+                                              field,
+                                            ),
+                                      showCheckmark: false,
+                                      padding: EdgeInsets.zero,
+                                      backgroundColor: AppColors.mapCard,
+                                      selectedColor: AppColors.mapSecondaryTint,
+                                      side: BorderSide(
+                                        color: selected
+                                            ? AppColors.mapPrimary
+                                            : AppColors.mapPrimaryTint,
+                                      ),
+                                      labelStyle: TextStyle(
+                                        color: selected
+                                            ? AppColors.mapPrimary
+                                            : AppColors.mapText,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
                               );
-                            }).toList(),
+                            },
                           ),
                           if (field.errorText != null)
                             Padding(
@@ -608,37 +673,58 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
                     const SizedBox(height: 19),
                     const _FieldHeading('Tags · choose what fits'),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: _spotTags.map((tag) {
-                        final selected = _tags.contains(tag);
-                        return FilterChip(
-                          label: Text(tag),
-                          selected: selected,
-                          onSelected: _saving
-                              ? null
-                              : (value) => _toggleSpotTag(tag, value),
-                          showCheckmark: false,
-                          backgroundColor: AppColors.mapCard,
-                          selectedColor: AppColors.mapPrimaryTint,
-                          side: BorderSide(
-                            color: selected
-                                ? AppColors.mapPrimary
-                                : AppColors.mapPrimaryTint,
-                          ),
-                          labelStyle: TextStyle(
-                            color: selected
-                                ? AppColors.mapPrimary
-                                : AppColors.mapText,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                          ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final chipWidth = (constraints.maxWidth - 16) / 3;
+                        return Wrap(
+                          alignment: WrapAlignment.start,
+                          spacing: 8,
+                          runSpacing: 7,
+                          children: _spotTags.map((tag) {
+                            final selected = _tags.contains(tag);
+                            return SizedBox(
+                              width: chipWidth,
+                              height: 40,
+                              child: FilterChip(
+                                label: SizedBox(
+                                  width: chipWidth - 20,
+                                  child: Text(
+                                    tag,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                                selected: selected,
+                                onSelected: _saving
+                                    ? null
+                                    : (value) => _toggleSpotTag(tag, value),
+                                showCheckmark: false,
+                                padding: EdgeInsets.zero,
+                                backgroundColor: AppColors.mapCard,
+                                selectedColor: AppColors.mapPrimaryTint,
+                                side: BorderSide(
+                                  color: selected
+                                      ? AppColors.mapPrimary
+                                      : AppColors.mapPrimaryTint,
+                                ),
+                                labelStyle: TextStyle(
+                                  color: selected
+                                      ? AppColors.mapPrimary
+                                      : AppColors.mapText,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         );
-                      }).toList(),
+                      },
                     ),
                     const SizedBox(height: 19),
                     FormField<String>(
+                      // freebuff fixed this
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       validator: (_) =>
                           !_open24Hours &&
                               (_openingTime == null || _closingTime == null)
@@ -822,6 +908,8 @@ class _SpotFormScreenState extends ConsumerState<SpotFormScreen> {
                           controller: _description,
                           maxLength: 300,
                           maxLines: 3,
+                          // freebuff fixed this
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
                           decoration: const InputDecoration(
                             labelText: 'Description (optional)',
                             hintText: 'What makes this place special?',

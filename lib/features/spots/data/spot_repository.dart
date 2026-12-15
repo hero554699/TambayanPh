@@ -30,11 +30,63 @@ class SpotRepository {
         .map((snapshot) => snapshot.docs.map(Spot.fromDoc).toList());
   }
 
+  Stream<List<Spot>> watchMySpots() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value(const []);
+    return _spots
+        .where('ownerId', isEqualTo: uid)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map(Spot.fromDoc).toList());
+  }
+
+  Stream<List<Spot>> watchOwnedHideouts() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value(const []);
+    return _spots
+        .where('ownerId', isEqualTo: uid)
+        .where('visibility', isEqualTo: 'secret')
+        .where('status', isEqualTo: 'active')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map(Spot.fromDoc).toList());
+  }
+
+  Stream<List<Spot>> watchJoinedHideouts() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return Stream.value(const []);
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('hideouts')
+        .snapshots()
+        .asyncMap((snapshot) async {
+          final result = <Spot>[];
+          for (final membership in snapshot.docs) {
+            try {
+              final doc = await _spots.doc(membership.id).get();
+              if (doc.exists &&
+                  doc.data()?['visibility'] == 'secret' &&
+                  doc.data()?['status'] == 'active') {
+                result.add(Spot.fromDoc(doc));
+              }
+            } on FirebaseException catch (error) {
+              if (error.code != 'permission-denied' &&
+                  error.code != 'not-found') {
+                rethrow;
+              }
+            }
+          }
+          return result;
+        });
+  }
+
   Future<String> save(Spot spot, {String? id}) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw StateError('Sign in to save a spot.');
+    final user = _auth.currentUser!;
+    final ownerName = await _ownerName(user);
     final data = spot.toMap()
       ..['ownerId'] = uid
+      ..['ownerName'] = ownerName
       ..['updatedAt'] = FieldValue.serverTimestamp();
     String spotId;
     if (id == null) {
@@ -70,6 +122,45 @@ class SpotRepository {
     return spotId;
   }
 
+  /// Repairs legacy spots that were created before owner names were stored.
+  /// Only the signed-in user's own spots are touched; ownerId is never changed.
+  Future<void> backfillMyOwnerNames() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    final name = await _ownerName(user);
+    final snapshot = await _spots.where('ownerId', isEqualTo: user.uid).get();
+    final legacySpots = snapshot.docs.where((doc) {
+      final existing = (doc.data()['ownerName'] as String?)?.trim();
+      return existing == null ||
+          existing.isEmpty ||
+          existing.toLowerCase() == 'spot owner';
+    }).toList();
+    for (var start = 0; start < legacySpots.length; start += 400) {
+      final batch = _firestore.batch();
+      for (final spot in legacySpots.skip(start).take(400)) {
+        batch.update(spot.reference, {'ownerName': name});
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<String> _ownerName(User user) async {
+    String? name;
+    try {
+      final profile = await _firestore.collection('users').doc(user.uid).get();
+      name = (profile.data()?['displayName'] as String?)?.trim();
+    } on FirebaseException {
+      // Auth still provides a usable name if the optional profile read fails.
+    }
+    name = name?.isNotEmpty == true
+        ? name
+        : user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : user.email?.split('@').first.trim();
+    final value = name?.isNotEmpty == true ? name! : 'Tambayan member';
+    return value.length > 60 ? value.substring(0, 60) : value;
+  }
+
   Future<Spot> acceptInvite({
     required String spotId,
     required String token,
@@ -89,6 +180,15 @@ class SpotRepository {
         'joinedAt': FieldValue.serverTimestamp(),
       });
     }
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('hideouts')
+        .doc(spotId)
+        .set({
+          'spotId': spotId,
+          'joinedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
     final snapshot = await spot.get();
     if (!snapshot.exists)
       throw StateError('This hideout is no longer available.');

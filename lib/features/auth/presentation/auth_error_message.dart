@@ -1,4 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../../../core/format/ui_format.dart';
 
 bool isCredentialMismatch(Object error) {
   if (error is! FirebaseAuthException) return false;
@@ -7,6 +10,9 @@ bool isCredentialMismatch(Object error) {
 }
 
 bool isSignInCancelled(Object error) {
+  if (error is GoogleSignInException) {
+    return error.code == GoogleSignInExceptionCode.canceled;
+  }
   if (error is! FirebaseAuthException) return false;
   final code = error.code.toLowerCase().replaceAll('_', '-');
   return const {
@@ -19,6 +25,9 @@ bool isSignInCancelled(Object error) {
 }
 
 String authErrorMessage(Object error) {
+  if (error is GoogleSignInException) {
+    return 'Could not sign in with Google. Check your connection and try again.';
+  }
   if (error is FirebaseAuthException) {
     final code = error.code.toLowerCase().replaceAll('_', '-');
     switch (code) {
@@ -41,10 +50,14 @@ String authErrorMessage(Object error) {
         return 'Enter a valid email address.';
       case 'invalid-credential-hash':
         return 'Google sign-in is not configured for this Android build yet. Add its SHA-1 fingerprint in Firebase and replace google-services.json.';
+      case 'google-sign-in-failed':
+        return 'Google sign-in did not return a valid account. Please try again.';
     }
   }
   if (error is FirebaseException) {
-    return 'Firebase error (${error.code}): ${error.message ?? 'Please check your Firebase configuration.'}';
+    // freebuff fixed this
+    return friendlyErrorMessage(error);
   }
-  return 'Something went wrong (${error.runtimeType}). Please try again.';
+  // freebuff fixed this
+  return 'Something went wrong. Please try again.';
 }

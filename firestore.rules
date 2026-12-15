@@ -12,6 +12,12 @@ service cloud.firestore {
                     && request.resource.data.photoUrls[0].matches('https://res\\.cloudinary\\.com/.*'))));
       }
 
+      function validOwnerName() {
+        return !('ownerName' in request.resource.data)
+            || (request.resource.data.ownerName is string
+                && request.resource.data.ownerName.size() <= 60);
+      }
+
       function isSpotMember() {
         return request.auth != null
             && exists(/databases/$(database)/documents/spots/$(spotId)/members/$(request.auth.uid));
@@ -41,12 +47,21 @@ service cloud.firestore {
                     && request.resource.data.hours.size() > 0
                     && request.resource.data.status == 'active'
                     && validVisibility()
+                    && validOwnerName()
                     && validSpotPhotos();
       allow update: if request.auth != null
                     && resource.data.ownerId == request.auth.uid
                     && request.resource.data.ownerId == resource.data.ownerId
                     && validVisibility()
-                    && validSpotPhotos();
+                    && validOwnerName()
+                    && validSpotPhotos()
+                    || (request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vibeStatus', 'vibeUpdatedAt'])
+                        && request.resource.data.vibeStatus in ['chill', 'moderate', 'packed']
+                        && existsAfter(/databases/$(database)/documents/spots/$(spotId)/vibeChecks/$(request.auth.uid))
+                        && getAfter(/databases/$(database)/documents/spots/$(spotId)/vibeChecks/$(request.auth.uid)).data.status == request.resource.data.vibeStatus
+                        && getAfter(/databases/$(database)/documents/spots/$(spotId)/vibeChecks/$(request.auth.uid)).data.createdAt == request.time
+                        && request.resource.data.vibeUpdatedAt == request.time);
       allow delete: if request.auth != null
                     && resource.data.ownerId == request.auth.uid;
 
@@ -86,6 +101,29 @@ service cloud.firestore {
         allow delete: if request.auth != null
                       && (memberId == request.auth.uid
                           || get(/databases/$(database)/documents/spots/$(spotId)).data.ownerId == request.auth.uid);
+      }
+
+      match /vibeChecks/{userId} {
+        function canSeeSpot() {
+          let spot = get(/databases/$(database)/documents/spots/$(spotId)).data;
+          return (spot.visibility == 'public' && spot.status == 'active')
+              || spot.ownerId == request.auth.uid
+              || (spot.visibility == 'secret' && spot.status == 'active'
+                  && exists(/databases/$(database)/documents/spots/$(spotId)/members/$(request.auth.uid)));
+        }
+        function validVibeCheck() {
+          return request.resource.data.keys().hasOnly(['userId', 'status', 'createdAt'])
+              && request.resource.data.userId == request.auth.uid
+              && request.resource.data.status in ['chill', 'moderate', 'packed']
+              && request.resource.data.createdAt == request.time;
+        }
+        allow read: if request.auth != null && canSeeSpot();
+        allow create: if request.auth != null && userId == request.auth.uid
+            && canSeeSpot() && validVibeCheck();
+        allow update: if request.auth != null && userId == request.auth.uid
+            && canSeeSpot() && validVibeCheck()
+            && request.time >= resource.data.createdAt + duration.value(15, 'm');
+        allow delete: if false;
       }
 
       match /reviews/{reviewId} {
@@ -141,6 +179,49 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /reviews/{spotId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      match /hideouts/{spotId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    match /{path=**}/reviews/{reviewId} {
+      allow read: if request.auth != null
+          && resource.data.userId == request.auth.uid;
+    }
+
+    match /{path=**}/members/{memberId} {
+      allow read: if request.auth != null
+          && resource.data.userId == request.auth.uid;
+    }
+
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly([
+                      'targetType', 'targetId', 'reporterId', 'reason',
+                      'details', 'status', 'createdAt'
+                    ])
+                    && request.resource.data.keys().hasAll([
+                      'targetType', 'targetId', 'reporterId', 'reason',
+                      'details', 'status', 'createdAt'
+                    ])
+                    && request.resource.data.targetType == 'spot'
+                    && request.resource.data.targetId is string
+                    && request.resource.data.targetId.size() > 0
+                    && request.resource.data.reporterId == request.auth.uid
+                    && request.resource.data.reason in [
+                      'Fake or spam', 'Inappropriate',
+                      'Wrong location', 'Something else'
+                    ]
+                    && request.resource.data.details is string
+                    && request.resource.data.details.size() <= 300
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
     }
   }
 }

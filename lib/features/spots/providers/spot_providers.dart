@@ -16,3 +16,15 @@ final publicSpotsProvider = StreamProvider<List<Spot>>(
 final archivedSpotsProvider = StreamProvider<List<Spot>>(
   (ref) => ref.watch(spotRepositoryProvider).watchArchivedSpots(),
 );
+
+final mySpotsProvider = StreamProvider<List<Spot>>(
+  (ref) => ref.watch(spotRepositoryProvider).watchMySpots(),
+);
+
+final ownedHideoutsProvider = StreamProvider<List<Spot>>(
+  (ref) => ref.watch(spotRepositoryProvider).watchOwnedHideouts(),
+);
+
+final joinedHideoutsProvider = StreamProvider<List<Spot>>(
+  (ref) => ref.watch(spotRepositoryProvider).watchJoinedHideouts(),
+);

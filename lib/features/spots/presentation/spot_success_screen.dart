@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/format/ui_format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/spot.dart';
 import '../providers/spot_providers.dart';
@@ -28,7 +29,7 @@ class SpotSuccessScreen extends StatelessWidget {
                         width: 44,
                         height: 44,
                         child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).pop(true),
+                          onPressed: () => Navigator.of(context).pop(spot),
                           style: OutlinedButton.styleFrom(
                             padding: EdgeInsets.zero,
                             side: const BorderSide(
@@ -134,7 +135,7 @@ class SpotSuccessScreen extends StatelessWidget {
                     width: double.infinity,
                     height: 54,
                     child: FilledButton.icon(
-                      onPressed: () => Navigator.of(context).pop(true),
+                      onPressed: () => Navigator.of(context).pop(spot),
                       icon: const Icon(Icons.arrow_forward),
                       label: const Text('View on map'),
                     ),
@@ -206,7 +207,12 @@ class _SecretSuccessBodyState extends ConsumerState<_SecretSuccessBody> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not regenerate invite: $error')),
+          // freebuff fixed this
+          SnackBar(
+            content: Text(
+              'Could not regenerate invite. ${friendlyErrorMessage(error)}',
+            ),
+          ),
         );
       }
     } finally {
@@ -227,7 +233,7 @@ class _SecretSuccessBodyState extends ConsumerState<_SecretSuccessBody> {
                 width: 44,
                 height: 44,
                 child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(true),
+                  onPressed: () => Navigator.of(context).pop(widget.spot),
                   style: OutlinedButton.styleFrom(
                     padding: EdgeInsets.zero,
                     side: const BorderSide(color: AppColors.mapPrimaryTint),
@@ -312,7 +318,8 @@ class _SecretSuccessBodyState extends ConsumerState<_SecretSuccessBody> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Anyone with this link can join. Friends can paste it under Profile → Join a hideout.',
+            // freebuff fixed this
+            'Anyone with this link can join. Friends can paste it on the Hideouts tab: tap the link icon, then Join a hideout.',
             style: TextStyle(
               color: AppColors.mapSubtext,
               fontSize: 11,
@@ -328,7 +335,8 @@ class _SecretSuccessBodyState extends ConsumerState<_SecretSuccessBody> {
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF7359B8),
               ),
-              child: const Text('Share invite link'),
+              // freebuff fixed this
+              child: const Text('Copy invite link'),
             ),
           ),
           const SizedBox(height: 8),
@@ -336,7 +344,7 @@ class _SecretSuccessBodyState extends ConsumerState<_SecretSuccessBody> {
             width: double.infinity,
             height: 52,
             child: OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(true),
+              onPressed: () => Navigator.of(context).pop(widget.spot),
               child: const Text('Done'),
             ),
           ),
